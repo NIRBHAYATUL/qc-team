@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f3">
+<title>QC team</title>
+<style>
+:root{--bg:#f7f6f3;--card:#fff;--ink:#111827;--muted:#5f6470;--line:#e4e1da;--ok:#1d6f4a;--warn:#8a4b12;--bad:#8f1d1d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;padding-bottom:120px}
+header{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;background:rgba(247,246,243,.95);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header b{font-size:17px}
+header span{font-size:13px;color:var(--muted)}
+main{padding:14px 16px;max-width:640px;margin:0 auto}
+.msg{display:flex;margin:0 0 10px}
+.msg .b{max-width:86%;padding:11px 13px;border-radius:14px;border:1px solid var(--line);background:var(--card);white-space:pre-wrap}
+.msg.me{justify-content:flex-end}
+.msg.me .b{background:#111827;color:#fff;border-color:#111827}
+.msg .t{display:block;font-size:11px;color:var(--muted);margin-top:6px}
+.msg.me .t{color:#c9cbd3}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:22px 0 8px}
+.row{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;margin:0 0 8px}
+.row .lvl{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.row .nm{font-weight:650}
+.chip{display:inline-block;font-size:11px;font-weight:650;padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+.clean{color:var(--ok)}.findings,.rejected{color:var(--bad)}.built,.routing,.deferred{color:var(--warn)}.not{color:var(--muted)}
+.composer{position:fixed;bottom:0;left:0;right:0;background:rgba(255,255,255,.97);border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+.composer div{display:flex;gap:8px;max-width:640px;margin:0 auto}
+textarea{flex:1;font:inherit;padding:11px;border:1px solid var(--line);border-radius:12px;resize:none;height:46px}
+button{font:inherit;font-weight:650;background:#111827;color:#fff;border:0;border-radius:12px;padding:0 16px}
+.idle{font-size:13px;color:var(--muted);margin:0 0 10px}
+</style>
+</head>
+<body>
+<header><b>QC team</b><span id="state">loading</span></header>
+<main>
+  <h2>Talk to the CEO</h2>
+  <div id="chat"><p class="idle">loading...</p></div>
+  <p id="pending" class="idle" style="display:none">Reply pending. CEO agla check ek minute me karega.</p>
+  <h2>Team at work</h2>
+  <div id="status"></div>
+</main>
+<div class="composer"><div>
+  <textarea id="in" placeholder="Likho..."></textarea><button id="send">Bhejo</button>
+</div></div>
+<script>
+var API = 'https://script.google.com/macros/s/AKfycbwRZTQLunuR00Y5FVdCHxAyHbAHTymjZ9EAHUaeuP0DdSgZabRKjF7o-jOhqymelvaMJg/exec';
+var TOKEN = 'qclad-7f3a91c2';
+var seq = 0;
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function jsonp(params, done){
+  var name = 'cb' + (++seq);
+  var s = document.createElement('script');
+  window[name] = function(d){ done(d); try{ delete window[name]; }catch(e){} s.remove(); };
+  params.callback = name; params.token = TOKEN;
+  var qs = Object.keys(params).map(function(k){ return k + '=' + encodeURIComponent(params[k]); }).join('&');
+  s.src = API + '?' + qs;
+  s.onerror = function(){ done({ok:false, error:'network'}); };
+  document.body.appendChild(s);
+}
+function render(st){
+  if(!st || st.ok === false){ document.getElementById('state').textContent = 'error'; return; }
+  var chat = document.getElementById('chat');
+  chat.innerHTML = (st.chat && st.chat.length) ? st.chat.map(function(m){
+    return '<div class="msg ' + (m.who === 'him' ? 'me' : '') + '"><div class="b">' + esc(m.text) + '<span class="t">' + esc(m.who) + ' &middot; ' + esc(m.time) + '</span></div></div>';
+  }).join('') : '<p class="idle">Team idle. Koi baat nahi hui abhi.</p>';
+  var box = document.getElementById('status');
+  var rows = st.status || [];
+  box.innerHTML = rows.length ? rows.slice().reverse().map(function(r){
+    var cls = r.state === 'clean' ? 'clean' : ((r.state === 'findings' || r.state === 'rejected') ? 'findings' : (r.state === 'not built' ? 'not' : 'built'));
+    return '<div class="row"><div class="lvl">' + esc(r.level) + '</div><div class="nm">' + esc(r.name) + ' <span class="chip ' + cls + '">' + esc(r.state) + '</span></div><div>' + esc(r.what) + '</div><div class="lvl">' + esc(r.note) + '</div></div>';
+  }).join('') : '<p class="idle">Idle: team ne abhi kuch nahi kiya.</p>';
+  document.getElementById('state').textContent = rows.length ? 'live' : 'idle';
+  var last = (st.chat && st.chat.length) ? st.chat[st.chat.length - 1] : null;
+  document.getElementById('pending').style.display = (last && last.who === 'him') ? 'block' : 'none';
+}
+function load(){ jsonp({action:'state'}, render); }
+document.getElementById('send').onclick = function(){
+  var el = document.getElementById('in'); var v = el.value.trim(); if(!v) return;
+  el.value = ''; document.getElementById('state').textContent = 'sending';
+  jsonp({action:'post', text:v}, render);
+};
+load(); setInterval(load, 20000);
+</script>
+</body>
+</html>
