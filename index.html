@@ -50,14 +50,12 @@ var TOKEN = 'qclad-7f3a91c2';
 var seq = 0;
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function jsonp(params, done){
-  var name = 'cb' + (++seq);
-  var s = document.createElement('script');
-  window[name] = function(d){ done(d); try{ delete window[name]; }catch(e){} s.remove(); };
-  params.callback = name; params.token = TOKEN;
+  params.token = TOKEN;
   var qs = Object.keys(params).map(function(k){ return k + '=' + encodeURIComponent(params[k]); }).join('&');
-  s.src = API + '?' + qs;
-  s.onerror = function(){ done({ok:false, error:'network'}); };
-  document.body.appendChild(s);
+  fetch(API + '?' + qs, {cache:'no-store'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ done(d); })
+    .catch(function(e){ done({ok:false, error:String(e)}); });
 }
 function render(st){
   if(!st || st.ok === false){ document.getElementById('state').textContent = 'error'; return; }
